@@ -2,6 +2,10 @@
   "compilerOptions": {
     "target": "ES2020",
     "module": "commonjs",
+    "paths": {
+      // This package only declares its types through "exports", which commonjs resolution doesn't read
+      "@google/genai": ["./node_modules/@google/genai/dist/node/node.d.ts"]
+    },
     "lib": ["ES2020"],
     "outDir": "./dist",
     "rootDir": "./src",

@@ -32,6 +32,19 @@ export async function saveChunks(materialId: number, chunks: string[]): Promise<
   return chunks.length;
 }
 
+// All chunks of a material in reading order, or an evenly spaced sample when there are more than `limit`
+export async function getChunks(materialId: number, limit: number): Promise<MaterialChunk[]> {
+  const chunks = await AppDataSource.getRepository(MaterialChunk).find({
+    where: { material_id: materialId },
+    order: { chunk_index: 'ASC' },
+  });
+
+  if (chunks.length <= limit) return chunks;
+
+  const step = chunks.length / limit;
+  return Array.from({ length: limit }, (_, i) => chunks[Math.floor(i * step)]);
+}
+
 // Finds the chunks of a material whose meaning is closest to the query
 export async function searchChunks(materialId: number, query: string, limit = 5): Promise<ChunkMatch[]> {
   const queryVector = `[${(await embedQuery(query)).join(',')}]`;

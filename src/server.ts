@@ -3,6 +3,7 @@ import { env } from './config/env';
 import app from './app';
 import AppDataSource from './database/db';
 import { failInterruptedMaterials } from './services/materialProcessor';
+import { gradePendingSubmissions } from './services/grader';
 
 async function startServer() {
   try {
@@ -11,6 +12,8 @@ async function startServer() {
     console.log('✅ Database connected successfully');
 
     await failInterruptedMaterials();
+    // Not awaited — the server can start taking requests while leftover grading finishes
+    void gradePendingSubmissions();
 
     // Then start Express server
     app.listen(env.PORT, () => {

@@ -9,7 +9,15 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
   CLIENT_URL: z.string().default('http://localhost:3000'),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  ANTHROPIC_API_KEY: z.string().optional(),
+  // Free key from https://aistudio.google.com/apikey — needed for question generation
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash'),
+  // Tried in order when the main model is overloaded, out of quota or retired (comma-separated).
+  // The "-latest" names are aliases that always point at Google's current models, so they don't go stale.
+  GEMINI_FALLBACK_MODELS: z
+    .string()
+    .default('gemini-flash-lite-latest,gemini-3.1-flash-lite,gemini-flash-latest')
+    .transform((value) => value.split(',').map((model) => model.trim()).filter(Boolean)),
 });
 
 const parsed = envSchema.safeParse(process.env);

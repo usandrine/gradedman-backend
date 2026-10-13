@@ -7,6 +7,8 @@ import { env } from './config/env';
 import { MAX_FILE_SIZE_MB } from './middleware/upload';
 import authRoutes from './routes/authRoutes';
 import materialRoutes from './routes/materialRoutes';
+import questionRoutes from './routes/questionRoutes';
+import examRoutes from './routes/examRoutes';
 
 const app: Application = express();
 
@@ -23,6 +25,8 @@ app.get('/', (req: Request, res: Response) => {
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/materials', materialRoutes);
+app.use('/api/questions', questionRoutes);
+app.use('/api/exams', examRoutes);
 
 // 404 handler — must come after all routes
 app.use((req: Request, res: Response) => {

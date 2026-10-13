@@ -1,0 +1,75 @@
+import { z } from 'zod';
+import { DIFFICULTIES, QUESTION_TYPES } from './questionValidators';
+import { PROCTOR_EVENT_TYPES } from '../models/ProctorEvent';
+
+export const MAX_QUESTIONS_PER_EXAM = 100;
+
+const examQuestionSchema = z
+  .object({
+    type: z.enum(QUESTION_TYPES),
+    difficulty: z.enum(DIFFICULTIES),
+    question: z.string().trim().min(1, 'A question cannot be empty').max(2000),
+    options: z.array(z.string().trim().min(1, 'An option cannot be empty').max(500)).max(6).default([]),
+    correct_option: z.number().int().min(0).nullable().default(null),
+    answer: z.string().trim().min(1, 'Every question needs an answer').max(5000),
+    marks: z.number().int().min(1, 'Marks must be at least 1').max(100, 'Marks must be at most 100'),
+  })
+  .refine(
+    (q) =>
+      q.type === 'short_answer' ||
+      (q.options.length >= 2 && q.correct_option !== null && q.correct_option < q.options.length),
+    { message: 'A multiple choice question needs at least 2 options and one marked correct' }
+  );
+
+export const createExamSchema = z.object({
+  title: z
+    .string({ error: 'Title is required' })
+    .trim()
+    .min(3, 'Title must be at least 3 characters')
+    .max(150, 'Title must be at most 150 characters'),
+  description: z.string().trim().max(500, 'Description must be at most 500 characters').optional(),
+  durationMinutes: z
+    .number({ error: 'Duration is required' })
+    .int()
+    .min(1, 'Duration must be at least 1 minute')
+    .max(300, 'Duration must be at most 300 minutes'),
+  questions: z
+    .array(examQuestionSchema, { error: 'An exam needs questions' })
+    .min(1, 'An exam needs at least 1 question')
+    .max(MAX_QUESTIONS_PER_EXAM, `An exam can have at most ${MAX_QUESTIONS_PER_EXAM} questions`),
+});
+
+export const updateExamStatusSchema = z.object({
+  status: z.enum(['draft', 'published'], { error: 'Status must be draft or published' }),
+});
+
+export const submitExamSchema = z.object({
+  answers: z
+    .array(
+      z.object({
+        questionId: z.number().int().positive(),
+        text: z.string().max(10000, 'An answer is too long').nullable().optional(),
+        selectedOption: z.number().int().min(0).nullable().optional(),
+      })
+    )
+    .max(MAX_QUESTIONS_PER_EXAM)
+    .default([]),
+});
+
+export const proctorEventsSchema = z.object({
+  events: z
+    .array(
+      z.object({
+        type: z.enum(PROCTOR_EVENT_TYPES),
+        // Capped at a day so a broken clock can't store nonsense
+        awayMs: z.number().int().min(0).max(86_400_000).optional(),
+      })
+    )
+    .min(1)
+    .max(50),
+});
+
+export type ProctorEventsInput = z.infer<typeof proctorEventsSchema>;
+export type CreateExamInput = z.infer<typeof createExamSchema>;
+export type UpdateExamStatusInput = z.infer<typeof updateExamStatusSchema>;
+export type SubmitExamInput = z.infer<typeof submitExamSchema>;
