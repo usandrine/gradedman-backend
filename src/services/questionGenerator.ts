@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AiError, generateJson } from './llm';
 import { getChunks, searchChunks } from './vectorStore';
+import { QUESTION_TYPES } from '../validators/questionValidators';
 import type { Difficulty, GenerateQuestionsInput, QuestionType } from '../validators/questionValidators';
 
 // How much of a material is sent to the AI in one request (~20,000 characters)
@@ -24,6 +25,7 @@ export interface GeneratedQuestion {
 const outputSchema = z.object({
   questions: z.array(
     z.object({
+      type: z.enum(QUESTION_TYPES),
       question: z.string(),
       options: z.array(z.string()),
       correct_option: z.number().nullable(),
@@ -46,12 +48,28 @@ const DIFFICULTY_GUIDE: Record<Difficulty, string> = {
   hard: 'Hard: analysis and reasoning that combines several parts of the material, or applies it to an unfamiliar situation.',
 };
 
-const TYPE_GUIDE: Record<QuestionType, string> = {
-  short_answer: `Short answer questions, answerable in one to four sentences.
-For each question set "options" to an empty list and "correct_option" to null. Put a complete model answer in "answer" — it is what student answers will be graded against, so include every point a full-mark answer needs.`,
-  multiple_choice: `Multiple choice questions with exactly ${MCQ_OPTION_COUNT} options and exactly one correct option.
-Put the option texts in "options" without letter prefixes like "A)". Set "correct_option" to the zero-based index of the correct one, and vary its position between questions. Wrong options must be plausible to a student who has not studied, but clearly wrong according to the material. In "answer", explain in one or two sentences why the correct option is right.`,
-};
+const SHORT_ANSWER_RULES = `For a short answer question set "type" to "short_answer", "options" to an empty list and "correct_option" to null. It must be answerable in one to four sentences. Put a complete model answer in "answer" — it is what student answers will be graded against, so include every point a full-mark answer needs.`;
+
+const MULTIPLE_CHOICE_RULES = `For a multiple choice question set "type" to "multiple_choice" and give exactly ${MCQ_OPTION_COUNT} options with exactly one correct. Put the option texts in "options" without letter prefixes like "A)". Set "correct_option" to the zero-based index of the correct one, and vary its position between questions. Wrong options must be plausible to a student who has not studied, but clearly wrong according to the material. In "answer", explain in one or two sentences why the correct option is right.`;
+
+// How many of each type to ask for
+function typePlan(type: GenerateQuestionsInput['type'], count: number): Record<QuestionType, number> {
+  if (type === 'short_answer') return { short_answer: count, multiple_choice: 0 };
+  if (type === 'multiple_choice') return { short_answer: 0, multiple_choice: count };
+  // Mixed: half and half, the odd one out as multiple choice
+  return { multiple_choice: Math.ceil(count / 2), short_answer: Math.floor(count / 2) };
+}
+
+function formatGuide(plan: Record<QuestionType, number>): string {
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+  if (plan.multiple_choice === 0) return `Only short answer questions.\n${SHORT_ANSWER_RULES}`;
+  if (plan.short_answer === 0) return `Only multiple choice questions.\n${MULTIPLE_CHOICE_RULES}`;
+
+  return `A mix: ${plural(plan.multiple_choice, 'multiple choice question')} and ${plural(plan.short_answer, 'short answer question')}, in any order.
+${MULTIPLE_CHOICE_RULES}
+${SHORT_ANSWER_RULES}`;
+}
 
 // Retrieval step: decide which parts of the material the AI gets to see
 async function retrieveContext(materialId: number, topic?: string): Promise<string[]> {
@@ -65,9 +83,9 @@ async function retrieveContext(materialId: number, topic?: string): Promise<stri
   return matches.sort((a, b) => a.chunk_index - b.chunk_index).map((match) => match.content);
 }
 
-const isValidQuestion = (q: z.infer<typeof outputSchema>['questions'][number], type: QuestionType) => {
+const isValidQuestion = (q: z.infer<typeof outputSchema>['questions'][number]) => {
   if (!q.question.trim() || !q.answer.trim()) return false;
-  if (type === 'short_answer') return true;
+  if (q.type === 'short_answer') return true;
 
   return (
     q.options.length === MCQ_OPTION_COUNT &&
@@ -83,6 +101,7 @@ const isValidQuestion = (q: z.infer<typeof outputSchema>['questions'][number], t
 export async function generateQuestions(input: GenerateQuestionsInput): Promise<GeneratedQuestion[]> {
   const { materialId, count, difficulty, type, marks, topic } = input;
 
+  const plan = typePlan(type, count);
   const context = await retrieveContext(materialId, topic);
   if (context.length === 0) {
     throw new AiError('This material has no processed content. Process it again from the upload page.', 409);
@@ -96,19 +115,20 @@ Write ${count} exam ${count === 1 ? 'question' : 'questions'} from the material 
 
 Difficulty — ${DIFFICULTY_GUIDE[difficulty]}
 
-Format — ${TYPE_GUIDE[type]}${topic ? `\n\nFocus on this topic: ${topic}` : ''}`;
+Format — ${formatGuide(plan)}${topic ? `\n\nFocus on this topic: ${topic}` : ''}`;
 
   const output = await generateJson({ system: SYSTEM_PROMPT, prompt, schema: outputSchema });
 
+  // Keep at most the planned number of each type, so a mix stays a mix even if the AI drifts
+  const remaining = { ...plan };
   const questions = output.questions
-    .filter((q) => isValidQuestion(q, type))
-    .slice(0, count)
+    .filter((q) => isValidQuestion(q) && remaining[q.type]-- > 0)
     .map<GeneratedQuestion>((q) => ({
-      type,
+      type: q.type,
       difficulty,
       question: q.question.trim(),
-      options: type === 'multiple_choice' ? q.options.map((option) => option.trim()) : [],
-      correct_option: type === 'multiple_choice' ? q.correct_option : null,
+      options: q.type === 'multiple_choice' ? q.options.map((option) => option.trim()) : [],
+      correct_option: q.type === 'multiple_choice' ? q.correct_option : null,
       answer: q.answer.trim(),
       marks,
     }));

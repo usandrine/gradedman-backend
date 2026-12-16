@@ -50,6 +50,10 @@ export class Submission {
   @Column({ type: 'real', nullable: true })
   score: number | null;
 
+  // True when the server closed the attempt because time ran out before the student handed it in
+  @Column({ type: 'boolean', default: false })
+  timed_out: boolean;
+
   // Why automatic grading failed — the teacher can run it again
   @Column({ type: 'text', nullable: true })
   grading_error: string | null;

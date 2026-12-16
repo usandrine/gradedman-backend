@@ -8,6 +8,8 @@ export const PROCTOR_EVENT_TYPES = [
   'cut',
   'paste',
   'right_click',
+  'drop', // dragged text into the page
+  'typing_burst', // a lot of text appeared in an answer at once, without typing — chars says how much
 ] as const;
 
 export type ProctorEventType = (typeof PROCTOR_EVENT_TYPES)[number];
@@ -32,6 +34,10 @@ export class ProctorEvent {
   // Only for tab_return
   @Column({ type: 'int', nullable: true })
   away_ms: number | null;
+
+  // Only for typing_burst
+  @Column({ type: 'int', nullable: true })
+  chars: number | null;
 
   // Set by the server when the event arrives — the browser's clock is not trusted
   @CreateDateColumn({ type: 'timestamptz' })

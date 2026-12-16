@@ -1,9 +1,10 @@
 import 'reflect-metadata';
 import { env } from './config/env';
 import app from './app';
-import AppDataSource from './database/db';
+import AppDataSource, { DB_POOL_MIN } from './database/db';
 import { failInterruptedMaterials } from './services/materialProcessor';
 import { gradePendingSubmissions } from './services/grader';
+import { startAttemptSweeper } from './services/attempts';
 
 async function startServer() {
   try {
@@ -11,9 +12,14 @@ async function startServer() {
     await AppDataSource.initialize();
     console.log('✅ Database connected successfully');
 
+    // Open the pool's standing connections now, so the first requests don't each pay for one
+    await Promise.all(Array.from({ length: DB_POOL_MIN }, () => AppDataSource.query('SELECT 1')));
+
     await failInterruptedMaterials();
     // Not awaited — the server can start taking requests while leftover grading finishes
     void gradePendingSubmissions();
+    // Closes attempts whose time ran out without the student handing them in
+    startAttemptSweeper();
 
     // Then start Express server
     app.listen(env.PORT, () => {

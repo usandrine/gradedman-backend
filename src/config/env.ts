@@ -7,8 +7,15 @@ const envSchema = z.object({
   PORT: z.coerce.number().default(4000),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
-  CLIENT_URL: z.string().default('http://localhost:3000'),
+  // Where the frontend runs. Several are allowed, comma-separated (e.g. the Vercel domain and localhost).
+  CLIENT_URL: z
+    .string()
+    .default('http://localhost:3000')
+    .transform((value) => value.split(',').map((url) => url.trim().replace(/\/$/, '')).filter(Boolean)),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  // Let TypeORM create and update the tables from the models. On by default in development.
+  // In production set DB_SYNC=true for the deploy that adds new tables or columns.
+  DB_SYNC: z.enum(['true', 'false']).optional(),
   // Free key from https://aistudio.google.com/apikey — needed for question generation
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default('gemini-3.5-flash'),

@@ -36,4 +36,8 @@ export class SubmissionAnswer {
 
   @Column({ type: 'text', nullable: true })
   feedback: string | null;
+
+  // Set when the teacher changed the mark by hand — grading again keeps it instead of asking the AI
+  @Column({ type: 'boolean', default: false })
+  graded_by_teacher: boolean;
 }

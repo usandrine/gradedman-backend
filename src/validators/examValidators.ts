@@ -63,12 +63,24 @@ export const proctorEventsSchema = z.object({
         type: z.enum(PROCTOR_EVENT_TYPES),
         // Capped at a day so a broken clock can't store nonsense
         awayMs: z.number().int().min(0).max(86_400_000).optional(),
+        // How much text appeared at once, for typing_burst
+        chars: z.number().int().min(0).max(100_000).optional(),
       })
     )
     .min(1)
     .max(50),
 });
 
+// A teacher changing the mark of one answer by hand
+export const overrideGradeSchema = z.object({
+  score: z
+    .number({ error: 'A score is required' })
+    .min(0, 'The score cannot be negative')
+    .multipleOf(0.5, 'Marks are given in steps of half a mark'),
+  feedback: z.string().trim().max(2000, 'Feedback must be at most 2000 characters').optional(),
+});
+
+export type OverrideGradeInput = z.infer<typeof overrideGradeSchema>;
 export type ProctorEventsInput = z.infer<typeof proctorEventsSchema>;
 export type CreateExamInput = z.infer<typeof createExamSchema>;
 export type UpdateExamStatusInput = z.infer<typeof updateExamStatusSchema>;

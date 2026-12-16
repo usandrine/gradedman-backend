@@ -2,6 +2,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import mammoth from 'mammoth';
 import { PDFParse } from 'pdf-parse';
+import { extractPptxText } from './pptxExtractor';
 
 async function extractPdf(filePath: string): Promise<string> {
   const parser = new PDFParse({ data: await fs.readFile(filePath) });
@@ -22,7 +23,12 @@ async function extractDocx(filePath: string): Promise<string> {
 export async function extractText(filePath: string): Promise<string> {
   const ext = path.extname(filePath).toLowerCase();
 
-  const raw = ext === '.pdf' ? await extractPdf(filePath) : await extractDocx(filePath);
+  const raw =
+    ext === '.pdf'
+      ? await extractPdf(filePath)
+      : ext === '.pptx'
+        ? extractPptxText(await fs.readFile(filePath))
+        : await extractDocx(filePath);
 
   return raw
     .replace(/\u0000/g, '') // Postgres text columns reject null bytes

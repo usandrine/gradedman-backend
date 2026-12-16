@@ -49,7 +49,10 @@ export async function gradeSubmission(submissionId: number): Promise<void> {
     for (const answer of answers) {
       const { question } = answer;
 
-      if (question.type === 'multiple_choice') {
+      // A mark the teacher set by hand is final — the AI never overwrites it
+      if (answer.graded_by_teacher) {
+        graded.set(answer.id, { score: answer.score ?? 0, feedback: answer.feedback ?? '' });
+      } else if (question.type === 'multiple_choice') {
         const correct = answer.selected_option !== null && answer.selected_option === question.correct_option;
         graded.set(answer.id, {
           score: correct ? question.marks : 0,

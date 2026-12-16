@@ -3,9 +3,8 @@ import AppDataSource from '../database/db';
 import { Exam } from '../models/Exam';
 import { ExamQuestion } from '../models/ExamQuestion';
 import { Submission } from '../models/Submission';
-import { SubmissionAnswer } from '../models/SubmissionAnswer';
 import { ApiResponse } from '../helpers/apiResponse';
-import { gradeSubmission } from '../services/grader';
+import { closeAttempt, getDeadline, isPastGrace } from '../services/attempts';
 import { ProctorEvent } from '../models/ProctorEvent';
 import { ProctorEventsInput, SubmitExamInput } from '../validators/examValidators';
 
@@ -18,9 +17,6 @@ const toStudentQuestion = ({ id, position, type, question, options, marks }: Exa
   options,
   marks,
 });
-
-const getDeadline = (submission: Submission, exam: Exam) =>
-  new Date(submission.started_at.getTime() + exam.duration_minutes * 60_000);
 
 const parseId = (req: Request) => {
   const id = Number(req.params.id);
@@ -70,23 +66,36 @@ export class StudentExamController {
     const examId = parseId(req);
     const studentId = req.user!.userId;
 
-    const exam = examId
-      ? await AppDataSource.getRepository(Exam).findOne({
-          where: { id: examId },
-          relations: { questions: true },
-          order: { questions: { position: 'ASC' } },
-        })
-      : null;
+    if (!examId) {
+      return ApiResponse.notFound(res, 'Exam not found');
+    }
+
+    const submissionRepo = AppDataSource.getRepository(Submission);
+    // The exam and this student's attempt are looked up at the same time
+    let [exam, submission] = await Promise.all([
+      AppDataSource.getRepository(Exam).findOne({
+        where: { id: examId },
+        relations: { questions: true },
+        order: { questions: { position: 'ASC' } },
+      }),
+      submissionRepo.findOne({ where: { exam_id: examId, student_id: studentId } }),
+    ]);
 
     if (!exam) {
       return ApiResponse.notFound(res, 'Exam not found');
     }
 
-    const submissionRepo = AppDataSource.getRepository(Submission);
-    let submission = await submissionRepo.findOne({ where: { exam_id: exam.id, student_id: studentId } });
-
     if (submission && submission.status !== 'in_progress') {
       return ApiResponse.conflict(res, 'You have already submitted this exam');
+    }
+
+    // Coming back to an attempt whose time is over: close it instead of handing out the questions again
+    if (submission && isPastGrace(submission.started_at, exam.duration_minutes)) {
+      await closeAttempt(submission, [], {
+        timedOut: true,
+        submittedAt: getDeadline(submission.started_at, exam.duration_minutes),
+      });
+      return ApiResponse.conflict(res, 'The time for this exam has run out');
     }
 
     if (!submission) {
@@ -119,7 +128,7 @@ export class StudentExamController {
       submission: {
         id: submission.id,
         started_at: submission.started_at,
-        deadline: getDeadline(submission, exam),
+        deadline: getDeadline(submission.started_at, exam.duration_minutes),
         // Lets the browser correct its countdown if its clock is wrong
         server_time: new Date(),
       },
@@ -144,6 +153,7 @@ export class StudentExamController {
           submission_id: submission.id,
           type: event.type,
           away_ms: event.type === 'tab_return' ? (event.awayMs ?? null) : null,
+          chars: event.type === 'typing_burst' ? (event.chars ?? null) : null,
         }))
       );
     }
@@ -157,9 +167,11 @@ export class StudentExamController {
     const examId = parseId(req);
     const studentId = req.user!.userId;
 
-    const submissionRepo = AppDataSource.getRepository(Submission);
     const submission = examId
-      ? await submissionRepo.findOne({ where: { exam_id: examId, student_id: studentId } })
+      ? await AppDataSource.getRepository(Submission).findOne({
+          where: { exam_id: examId, student_id: studentId },
+          relations: { exam: true },
+        })
       : null;
 
     if (!submission) {
@@ -170,47 +182,21 @@ export class StudentExamController {
       return ApiResponse.conflict(res, 'You have already submitted this exam');
     }
 
-    const questions = await AppDataSource.getRepository(ExamQuestion).find({ where: { exam_id: submission.exam_id } });
-    const answerByQuestion = new Map(answers.map((answer) => [answer.questionId, answer]));
+    const { exam } = submission;
+    const deadline = getDeadline(submission.started_at, exam.duration_minutes);
 
-    // One row per question — unanswered ones are stored empty so grading sees every question
-    const rows = questions.map((question) => {
-      const given = answerByQuestion.get(question.id);
-      const isMultipleChoice = question.type === 'multiple_choice';
-      const selected = given?.selectedOption ?? null;
+    // Too late, even counting the grace period: the attempt is closed without these answers
+    if (isPastGrace(submission.started_at, exam.duration_minutes)) {
+      await closeAttempt(submission, [], { timedOut: true, submittedAt: deadline });
+      return ApiResponse.conflict(res, 'Time is up — your answers arrived after the exam closed');
+    }
 
-      return {
-        submission_id: submission.id,
-        question_id: question.id,
-        answer_text: isMultipleChoice ? null : given?.text?.trim() || null,
-        selected_option: isMultipleChoice && selected !== null && selected < question.options.length ? selected : null,
-      };
-    });
+    const outcome = await closeAttempt(submission, answers, { timedOut: false, submittedAt: new Date() });
 
-    const accepted = await AppDataSource.transaction(async (manager) => {
-      // Closing the attempt first means only one of two simultaneous submits can get through
-      const closed = await manager.update(
-        Submission,
-        { id: submission.id, status: 'in_progress' },
-        { status: 'submitted', submitted_at: new Date() }
-      );
-      if (closed.affected !== 1) return false;
-
-      await manager.insert(SubmissionAnswer, rows);
-      return true;
-    });
-
-    if (!accepted) {
+    if (!outcome) {
       return ApiResponse.conflict(res, 'You have already submitted this exam');
     }
 
-    // Not awaited: grading continues after the response is sent. The client polls for the result.
-    void gradeSubmission(submission.id);
-
-    return ApiResponse.success(res, 'Exam submitted', {
-      status: 'submitted',
-      answered: rows.filter((row) => row.answer_text !== null || row.selected_option !== null).length,
-      total: rows.length,
-    });
+    return ApiResponse.success(res, 'Exam submitted', { status: 'submitted', ...outcome });
   }
 }

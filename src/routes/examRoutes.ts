@@ -6,6 +6,7 @@ import { authMiddleware, studentOnly, teacherOnly } from '../middleware/authMidd
 import { validate } from '../middleware/validate';
 import {
   createExamSchema,
+  overrideGradeSchema,
   proctorEventsSchema,
   submitExamSchema,
   updateExamStatusSchema,
@@ -31,10 +32,17 @@ router.get('/:id/result', studentOnly, ResultController.myResult);
 router.post('/', teacherOnly, validate(createExamSchema), ExamController.create);
 router.get('/', teacherOnly, ExamController.list);
 router.get('/:id', teacherOnly, ExamController.getOne);
+router.put('/:id', teacherOnly, validate(createExamSchema), ExamController.update);
 router.patch('/:id/status', teacherOnly, validate(updateExamStatusSchema), ExamController.updateStatus);
 router.delete('/:id', teacherOnly, ExamController.remove);
 router.get('/:id/submissions', teacherOnly, ResultController.listSubmissions);
 router.get('/:id/submissions/:submissionId', teacherOnly, ResultController.getSubmission);
 router.post('/:id/submissions/:submissionId/grade', teacherOnly, ResultController.regrade);
+router.patch(
+  '/:id/submissions/:submissionId/answers/:questionId',
+  teacherOnly,
+  validate(overrideGradeSchema),
+  ResultController.overrideGrade
+);
 
 export default router;

@@ -7,6 +7,9 @@ import { User } from '../models/User';
 import { ApiResponse } from '../helpers/apiResponse';
 import { LoginInput, RegisterInput } from '../validators/authValidators';
 
+// 10 rounds is the recommended minimum and ~4x faster than 12. Hashes made with 12 still verify.
+const BCRYPT_ROUNDS = 10;
+
 const signToken = (user: User) =>
   jwt.sign({ userId: user.id, email: user.email, role: user.role }, env.JWT_SECRET, {
     expiresIn: '7d',
@@ -22,13 +25,15 @@ export class AuthController {
 
     const userRepo = AppDataSource.getRepository(User);
 
-    const existing = await userRepo.findOne({ where: { email } });
+    // Hashing doesn't depend on the lookup, so both run at the same time.
+    // Never store plain passwords.
+    const [existing, hashedPassword] = await Promise.all([
+      userRepo.findOne({ where: { email } }),
+      bcrypt.hash(password, BCRYPT_ROUNDS),
+    ]);
     if (existing) {
       return ApiResponse.conflict(res, 'Email already registered');
     }
-
-    // Hash password — never store plain passwords
-    const hashedPassword = await bcrypt.hash(password, 12);
 
     const user = await userRepo.save(userRepo.create({ name, email, password: hashedPassword, role }));
 

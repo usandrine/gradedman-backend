@@ -10,6 +10,7 @@ export const MAX_FILE_SIZE_MB = 20;
 export const ALLOWED_FILE_TYPES: Record<string, string> = {
   '.pdf': 'application/pdf',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 };
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -32,7 +33,7 @@ export const uploadMaterial = multer({
     const ext = path.extname(file.originalname).toLowerCase();
 
     if (ALLOWED_FILE_TYPES[ext] !== file.mimetype) {
-      return cb(new UploadError('Only PDF and DOCX files are allowed'));
+      return cb(new UploadError('Only PDF, DOCX and PPTX files are allowed'));
     }
     cb(null, true);
   },

@@ -13,7 +13,9 @@ import examRoutes from './routes/examRoutes';
 const app: Application = express();
 
 // Middleware
-app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
+// The frontend is on another domain, so the browser asks permission (a preflight) before most calls.
+// maxAge lets it cache the answer for a day instead of paying an extra round trip on every request.
+app.use(cors({ origin: env.CLIENT_URL, credentials: true, maxAge: 86_400 }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
