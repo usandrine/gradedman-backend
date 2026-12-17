@@ -11,6 +11,7 @@ import {
   submitExamSchema,
   updateExamStatusSchema,
 } from '../validators/examValidators';
+import { moveMaterialSchema } from '../validators/courseValidators';
 
 const router = Router();
 
@@ -33,6 +34,7 @@ router.post('/', teacherOnly, validate(createExamSchema), ExamController.create)
 router.get('/', teacherOnly, ExamController.list);
 router.get('/:id', teacherOnly, ExamController.getOne);
 router.put('/:id', teacherOnly, validate(createExamSchema), ExamController.update);
+router.patch('/:id/course', teacherOnly, validate(moveMaterialSchema), ExamController.setCourse);
 router.patch('/:id/status', teacherOnly, validate(updateExamStatusSchema), ExamController.updateStatus);
 router.delete('/:id', teacherOnly, ExamController.remove);
 router.get('/:id/submissions', teacherOnly, ResultController.listSubmissions);

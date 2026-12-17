@@ -18,6 +18,12 @@ const envSchema = z.object({
   DB_SYNC: z.enum(['true', 'false']).optional(),
   // Free key from https://aistudio.google.com/apikey — needed for question generation
   GEMINI_API_KEY: z.string().optional(),
+  // Keeps the original files so teachers and students can read them in the app.
+  // Copy "API environment variable" from the Cloudinary dashboard: cloudinary://<key>:<secret>@<cloud name>
+  CLOUDINARY_URL: z
+    .string()
+    .regex(/^cloudinary:\/\/[^:]+:[^@]+@.+$/, 'CLOUDINARY_URL must look like cloudinary://<key>:<secret>@<cloud name>')
+    .optional(),
   GEMINI_MODEL: z.string().default('gemini-3.5-flash'),
   // Tried in order when the main model is overloaded, out of quota or retired (comma-separated).
   // The "-latest" names are aliases that always point at Google's current models, so they don't go stale.

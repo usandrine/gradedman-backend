@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DIFFICULTIES, QUESTION_TYPES } from './questionValidators';
 import { PROCTOR_EVENT_TYPES } from '../models/ProctorEvent';
+import { richTextField } from './richTextField';
 
 export const MAX_QUESTIONS_PER_EXAM = 100;
 
@@ -8,10 +9,10 @@ const examQuestionSchema = z
   .object({
     type: z.enum(QUESTION_TYPES),
     difficulty: z.enum(DIFFICULTIES),
-    question: z.string().trim().min(1, 'A question cannot be empty').max(2000),
+    question: richTextField({ label: 'A question', max: 2000, required: 'A question cannot be empty' }),
     options: z.array(z.string().trim().min(1, 'An option cannot be empty').max(500)).max(6).default([]),
     correct_option: z.number().int().min(0).nullable().default(null),
-    answer: z.string().trim().min(1, 'Every question needs an answer').max(5000),
+    answer: richTextField({ label: 'An answer', max: 5000, required: 'Every question needs an answer' }),
     marks: z.number().int().min(1, 'Marks must be at least 1').max(100, 'Marks must be at most 100'),
   })
   .refine(
@@ -22,12 +23,13 @@ const examQuestionSchema = z
   );
 
 export const createExamSchema = z.object({
+  courseId: z.number({ error: 'Please choose the course this exam belongs to' }).int().positive(),
   title: z
     .string({ error: 'Title is required' })
     .trim()
     .min(3, 'Title must be at least 3 characters')
     .max(150, 'Title must be at most 150 characters'),
-  description: z.string().trim().max(500, 'Description must be at most 500 characters').optional(),
+  description: richTextField({ label: 'Instructions', max: 2000 }).optional(),
   durationMinutes: z
     .number({ error: 'Duration is required' })
     .int()
@@ -48,7 +50,7 @@ export const submitExamSchema = z.object({
     .array(
       z.object({
         questionId: z.number().int().positive(),
-        text: z.string().max(10000, 'An answer is too long').nullable().optional(),
+        text: richTextField({ label: 'An answer', max: 10000 }).nullable().optional(),
         selectedOption: z.number().int().min(0).nullable().optional(),
       })
     )
@@ -77,7 +79,7 @@ export const overrideGradeSchema = z.object({
     .number({ error: 'A score is required' })
     .min(0, 'The score cannot be negative')
     .multipleOf(0.5, 'Marks are given in steps of half a mark'),
-  feedback: z.string().trim().max(2000, 'Feedback must be at most 2000 characters').optional(),
+  feedback: richTextField({ label: 'Feedback', max: 2000 }).optional(),
 });
 
 export type OverrideGradeInput = z.infer<typeof overrideGradeSchema>;

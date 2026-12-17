@@ -4,6 +4,45 @@ import AppDataSource from '../database/db';
 import { Submission } from '../models/Submission';
 import { SubmissionAnswer } from '../models/SubmissionAnswer';
 import { AiError, generateJson } from './llm';
+import { notify } from './notifications';
+import { toPlainText } from '../helpers/richText';
+
+// Tells the student their result is ready and the teacher that a paper was marked (or could not be)
+async function announceGrading(submissionId: number, outcome: { score: number } | { error: string }) {
+  const submission = await AppDataSource.getRepository(Submission).findOne({
+    where: { id: submissionId },
+    relations: { exam: true, student: true },
+  });
+  if (!submission) return;
+
+  const { exam, student } = submission;
+  const teacherLink = `/dashboard/teacher/results/${exam.id}/${submission.id}`;
+
+  if ('error' in outcome) {
+    await notify(exam.created_by, {
+      type: 'grading_failed',
+      title: `${student.name}'s ${exam.title} could not be marked automatically`,
+      body: 'Open the submission to try again.',
+      link: teacherLink,
+    });
+    return;
+  }
+
+  await Promise.all([
+    notify(student.id, {
+      type: 'result_ready',
+      title: `Your result for ${exam.title} is ready`,
+      body: `${outcome.score} / ${exam.total_marks} marks`,
+      link: `/dashboard/student/results/${exam.id}`,
+    }),
+    notify(exam.created_by, {
+      type: 'submission_graded',
+      title: `${student.name} ${submission.timed_out ? 'ran out of time on' : 'completed'} ${exam.title}`,
+      body: `Marked ${outcome.score} / ${exam.total_marks}`,
+      link: teacherLink,
+    }),
+  ]);
+}
 
 // The shape the AI must reply in
 const outputSchema = z.object({
@@ -58,7 +97,7 @@ export async function gradeSubmission(submissionId: number): Promise<void> {
           score: correct ? question.marks : 0,
           feedback: answer.selected_option === null ? `Not answered. ${question.answer}` : question.answer,
         });
-      } else if (!answer.answer_text?.trim()) {
+      } else if (!toPlainText(answer.answer_text).trim()) {
         graded.set(answer.id, { score: 0, feedback: 'Not answered.' });
       } else {
         needsAi.push(answer);
@@ -69,10 +108,10 @@ export async function gradeSubmission(submissionId: number): Promise<void> {
       const prompt = needsAi
         .map(
           (answer, index) => `<item number="${index + 1}">
-<question>${answer.question.question}</question>
+<question>${toPlainText(answer.question.question)}</question>
 <marks_available>${answer.question.marks}</marks_available>
-<model_answer>${answer.question.answer}</model_answer>
-<student_answer>${answer.answer_text}</student_answer>
+<model_answer>${toPlainText(answer.question.answer)}</model_answer>
+<student_answer>${toPlainText(answer.answer_text)}</student_answer>
 </item>`
         )
         .join('\n\n');
@@ -107,12 +146,15 @@ export async function gradeSubmission(submissionId: number): Promise<void> {
     });
 
     console.log(`📝 Submission ${submissionId} graded: ${total} marks`);
+    await announceGrading(submissionId, { score: total }).catch((error) =>
+      console.error('❌ Failed to announce grading:', error)
+    );
   } catch (error) {
     console.error(`❌ Failed to grade submission ${submissionId}:`, error);
 
-    await submissionRepo.update(submissionId, {
-      grading_error: error instanceof AiError ? error.message : 'Grading failed unexpectedly.',
-    });
+    const message = error instanceof AiError ? error.message : 'Grading failed unexpectedly.';
+    await submissionRepo.update(submissionId, { grading_error: message });
+    await announceGrading(submissionId, { error: message }).catch(() => undefined);
   }
 }
 

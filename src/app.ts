@@ -9,6 +9,8 @@ import authRoutes from './routes/authRoutes';
 import materialRoutes from './routes/materialRoutes';
 import questionRoutes from './routes/questionRoutes';
 import examRoutes from './routes/examRoutes';
+import courseRoutes from './routes/courseRoutes';
+import notificationRoutes from './routes/notificationRoutes';
 
 const app: Application = express();
 
@@ -29,6 +31,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/materials', materialRoutes);
 app.use('/api/questions', questionRoutes);
 app.use('/api/exams', examRoutes);
+app.use('/api/courses', courseRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // 404 handler — must come after all routes
 app.use((req: Request, res: Response) => {

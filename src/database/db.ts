@@ -8,6 +8,9 @@ import { ExamQuestion } from '../models/ExamQuestion';
 import { Submission } from '../models/Submission';
 import { SubmissionAnswer } from '../models/SubmissionAnswer';
 import { ProctorEvent } from '../models/ProctorEvent';
+import { Course } from '../models/Course';
+import { Enrollment } from '../models/Enrollment';
+import { Notification } from '../models/Notification';
 
 // Connections that stay open for the whole life of the server
 export const DB_POOL_MIN = 2;
@@ -31,7 +34,8 @@ const AppDataSource = new DataSource({
     keepAlive: true,
     connectionTimeoutMillis: 15_000,
   },
-  entities: [User, Material, MaterialChunk, Exam, ExamQuestion, Submission, SubmissionAnswer, ProctorEvent],
+  entities: [User, Material, MaterialChunk, Exam, ExamQuestion, Submission, SubmissionAnswer, ProctorEvent,
+    Course, Enrollment, Notification],
   migrations: [],
   subscribers: [],
 });

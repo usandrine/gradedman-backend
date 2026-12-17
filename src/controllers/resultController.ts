@@ -7,6 +7,9 @@ import { ApiResponse } from '../helpers/apiResponse';
 import { gradeSubmission } from '../services/grader';
 import { emptySummary, getExamProctoringSummaries, getProctoringReport } from '../services/proctoring';
 import { OverrideGradeInput } from '../validators/examValidators';
+import { Notification } from '../models/Notification';
+import { notify } from '../services/notifications';
+import { IsNull } from 'typeorm';
 
 const parseParam = (value: unknown) => {
   const id = Number(value);
@@ -241,6 +244,20 @@ export class ResultController {
       where: { id: submission.id },
       relations: { student: true },
     });
+
+    // A teacher often adjusts several answers in a row: one unread notice covers them all
+    const link = `/dashboard/student/results/${exam.id}`;
+    const alreadyTold = await AppDataSource.getRepository(Notification).exists({
+      where: { user_id: fresh.student_id, type: 'mark_updated', link, read_at: IsNull() },
+    });
+    if (!alreadyTold) {
+      await notify(fresh.student_id, {
+        type: 'mark_updated',
+        title: `Your teacher reviewed your marks for ${exam.title}`,
+        body: 'Open your result to see the changes.',
+        link,
+      });
+    }
 
     return ApiResponse.success(res, 'Mark updated', await ResultController.teacherView(fresh, exam));
   }

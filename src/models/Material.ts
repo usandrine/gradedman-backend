@@ -6,8 +6,10 @@ import {
   UpdateDateColumn,
   ManyToOne,
   JoinColumn,
+  Index,
 } from 'typeorm';
 import { User } from './User';
+import { Course } from './Course';
 
 // uploaded → processing → ready | failed
 export type MaterialStatus = 'uploaded' | 'processing' | 'ready' | 'failed';
@@ -42,6 +44,31 @@ export class Material {
   @Column({ type: 'text', nullable: true })
   error_message: string | null;
 
+  // Older materials, uploaded before courses existed, have none
+  @Index()
+  @Column({ type: 'int', nullable: true })
+  course_id: number | null;
+
+  @ManyToOne(() => Course, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'course_id' })
+  course: Course | null;
+
+  // Where the original file is kept for reading (Cloudinary). Null when it was never stored there.
+  @Column({ type: 'text', nullable: true })
+  file_url: string | null;
+
+  // Cloudinary's id and type for the file — needed to delete it. Never sent to the client.
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  file_public_id: string | null;
+
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  file_resource_type: string | null;
+
+  // Number of pages — known for PDFs, which are shown page by page
+  @Column({ type: 'int', nullable: true })
+  page_count: number | null;
+
+  @Index()
   @Column({ type: 'int' })
   uploaded_by: number;
 

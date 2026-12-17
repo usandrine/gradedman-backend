@@ -7,8 +7,10 @@ import {
   ManyToOne,
   OneToMany,
   JoinColumn,
+  Index,
 } from 'typeorm';
 import { User } from './User';
+import { Course } from './Course';
 import { ExamQuestion } from './ExamQuestion';
 import { Submission } from './Submission';
 
@@ -39,6 +41,16 @@ export class Exam {
   @Column({ type: 'int' })
   total_marks: number;
 
+  // Only students approved in this course see the exam. Exams made before courses existed have none.
+  @Index()
+  @Column({ type: 'int', nullable: true })
+  course_id: number | null;
+
+  @ManyToOne(() => Course, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'course_id' })
+  course: Course | null;
+
+  @Index()
   @Column({ type: 'int' })
   created_by: number;
 

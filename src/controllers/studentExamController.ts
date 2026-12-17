@@ -6,6 +6,7 @@ import { Submission } from '../models/Submission';
 import { ApiResponse } from '../helpers/apiResponse';
 import { closeAttempt, getDeadline, isPastGrace } from '../services/attempts';
 import { ProctorEvent } from '../models/ProctorEvent';
+import { Enrollment } from '../models/Enrollment';
 import { ProctorEventsInput, SubmitExamInput } from '../validators/examValidators';
 
 // Students must never receive the answers
@@ -25,28 +26,39 @@ const parseId = (req: Request) => {
 
 // What a student can do with exams
 export class StudentExamController {
-  // GET /api/exams/available  — published exams, each with this student's attempt (if any)
+  // GET /api/exams/available  — published exams of the courses this student was accepted in,
+  // plus any exam they already attempted. Each comes with this student's attempt (if any).
   static async listAvailable(req: Request, res: Response) {
     const studentId = req.user!.userId;
 
     const [exams, submissions] = await Promise.all([
-      AppDataSource.getRepository(Exam).find({
-        where: { status: 'published' },
-        relations: { creator: true },
-        select: { creator: { name: true } },
-        order: { created_at: 'DESC' },
-      }),
+      AppDataSource.getRepository(Exam)
+        .createQueryBuilder('exam')
+        .innerJoin('exam.creator', 'creator')
+        .addSelect(['creator.name'])
+        .leftJoin('exam.course', 'course')
+        .addSelect(['course.id', 'course.title'])
+        .where(
+          `(exam.status = 'published' AND exam.course_id IN (
+              SELECT e.course_id FROM enrollments e WHERE e.student_id = :studentId AND e.status = 'approved'
+            ))
+           OR exam.id IN (SELECT s.exam_id FROM submissions s WHERE s.student_id = :studentId)`,
+          { studentId }
+        )
+        .orderBy('exam.created_at', 'DESC')
+        .getMany(),
       AppDataSource.getRepository(Submission).find({ where: { student_id: studentId } }),
     ]);
 
     const submissionByExam = new Map(submissions.map((submission) => [submission.exam_id, submission]));
 
-    const data = exams.map(({ creator, created_by, status, ...exam }) => {
+    const data = exams.map(({ creator, created_by, status, course, ...exam }) => {
       const submission = submissionByExam.get(exam.id);
 
       return {
         ...exam,
         teacher_name: creator.name,
+        course: course ? { id: course.id, title: course.title } : null,
         submission: submission
           ? {
               status: submission.status,
@@ -100,8 +112,15 @@ export class StudentExamController {
 
     if (!submission) {
       // An attempt that is already running may continue after the exam is unpublished, but no new ones start
-      if (exam.status !== 'published') {
+      if (exam.status !== 'published' || !exam.course_id) {
         return ApiResponse.notFound(res, 'Exam not found');
+      }
+
+      const enrolled = await AppDataSource.getRepository(Enrollment).exists({
+        where: { course_id: exam.course_id, student_id: studentId, status: 'approved' },
+      });
+      if (!enrolled) {
+        return ApiResponse.forbidden(res, 'Join this exam\'s course before taking it');
       }
 
       // The page can ask to start twice at the same moment (React does this in development).

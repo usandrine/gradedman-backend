@@ -4,7 +4,8 @@ import { randomUUID } from 'crypto';
 import multer from 'multer';
 
 export const UPLOAD_DIR = path.resolve(process.cwd(), 'uploads');
-export const MAX_FILE_SIZE_MB = 20;
+// Cloudinary's free plan accepts files up to 10 MB
+export const MAX_FILE_SIZE_MB = 10;
 
 // extension → mime type. Only formats the AI pipeline can extract text from.
 export const ALLOWED_FILE_TYPES: Record<string, string> = {

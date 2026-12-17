@@ -7,6 +7,7 @@ import {
   OneToMany,
   JoinColumn,
   Unique,
+  Index,
 } from 'typeorm';
 import { Exam } from './Exam';
 import { User } from './User';
@@ -29,6 +30,7 @@ export class Submission {
   @JoinColumn({ name: 'exam_id' })
   exam: Exam;
 
+  @Index()
   @Column({ type: 'int' })
   student_id: number;
 
